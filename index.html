@@ -1,0 +1,339 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moldura Fazendinha</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: sans-serif;
+    }
+    #video, #overlay {
+      position: absolute;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+    }
+    #overlay {
+      pointer-events: none;
+    }
+    #buttons {
+      position: absolute;
+      bottom: 50px;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      z-index: 10;
+    }
+    button {
+      width: 70px;
+      height: 70px;
+      border-radius: 50%;
+      border: none;
+      background: white;
+      font-size: 28px;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+    #preview-container {
+      position: absolute;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 11;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+    }
+    #photo-preview {
+      width: 85vw;
+      max-width: 280px;
+      border: 3px solid white;
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+    #save-btn, #retry-btn {
+      background: #4CAF50;
+      color: white;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 15px;
+      margin-top: 5px;
+      width: 160px;
+    }
+    #instructions {
+      color: #fff;
+      font-size: 14px;
+      font-weight: bold;
+      background-color: rgba(0,0,0,0.6);
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-top: 10px;
+      display: none;
+      text-align: center;
+      max-width: 90%;
+    }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay muted playsinline></video>
+  <img id="overlay" src="moldura.png" alt="Moldura" />
+  <div id="buttons">
+    <div id="rec-pill" style="display:none; position:fixed; top:12px; left:50%; transform:translateX(-50%); background: rgba(220,0,0,0.95); color:#fff; padding:8px 12px; border-radius:12px; font-weight:700; font-family:sans-serif; box-shadow:0 4px 10px rgba(0,0,0,.35); z-index:9999;">● Gravando...    <div id="rec-time" style="display:none; position:fixed; top:44px; left:50%; transform:translateX(-50%); background: rgba(0,0,0,0.65); color:#fff; padding:6px 10px; border-radius:10px; font-family:ui-monospace, monospace; font-size:14px; z-index:9999;">00:00</div>
+    <a id="download-video-link" style="display:none; position:fixed; top:12px; right:12px; z-index:9999; background:#1e293b; color:#fff; text-decoration:none; padding:8px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.25); font-family:sans-serif; box-shadow:0 4px 10px rgba(0,0,0,.35);">⬇️ Baixar vídeo</a>
+    <button id="switch-camera" title="Trocar câmera">🔄</button>
+    <button id="capture" title="Tirar foto">📸</button>
+    <button id="start-record" title="Gravar vídeo">🎥</button>
+    <button id="stop-record" title="Parar gravação" style="display:none;">⏹️</button>
+  </div>
+  <canvas id="canvas" style="display:none;"></canvas>
+  <div id="preview-container">
+    <img id="photo-preview" />
+    <button id="save-btn">Salvar na galeria</button>
+    <button id="retry-btn">Tirar outra</button>
+    <div id="instructions">
+      Se estiver no iPhone:<br>
+      Toque e segure a imagem e selecione “Salvar na Fototeca”.
+    </div>
+  </div>
+  <script>
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const canvas = document.getElementById('canvas');
+    const captureBtn = document.getElementById('capture');
+    const switchCameraBtn = document.getElementById('switch-camera');
+    const photoPreview = document.getElementById('photo-preview');
+    const previewContainer = document.getElementById('preview-container');
+    const saveBtn = document.getElementById('save-btn');
+    const retryBtn = document.getElementById('retry-btn');
+    const instructions = document.getElementById('instructions');
+
+    let usingFrontCamera = true;
+    let stream;
+
+    async function startCamera() {
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      const constraints = {
+        video: {
+          facingMode: usingFrontCamera ? 'user' : 'environment',
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        }
+      };
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = stream;
+      video.style.transform = usingFrontCamera ? 'scaleX(-1)' : 'scaleX(1)';
+      overlay.style.transform = 'scaleX(1)';
+    }
+
+    switchCameraBtn.onclick = () => {
+      usingFrontCamera = !usingFrontCamera;
+      startCamera();
+    };
+
+    captureBtn.onclick = () => {
+      const track = stream.getVideoTracks()[0];
+      const settings = track.getSettings();
+      const width = settings.width;
+      const height = settings.height;
+
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (usingFrontCamera) {
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, 0, 0, width, height);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(overlay, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL('image/png');
+      photoPreview.src = dataUrl;
+      previewContainer.style.display = 'flex';
+    };
+
+    saveBtn.onclick = () => {
+      const link = document.createElement('a');
+      link.download = 'foto-moldura.png';
+      link.href = photoPreview.src;
+      link.click();
+      if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        instructions.style.display = 'block';
+      }
+    };
+
+    retryBtn.onclick = () => {
+      previewContainer.style.display = 'none';
+      instructions.style.display = 'none';
+    };
+
+    startCamera();
+    // ==== Gravação de vídeo com overlay (com indicador e link visível) ====
+    const startRecBtn = document.getElementById('start-record');
+    const stopRecBtn = document.getElementById('stop-record');
+    const recPill = document.getElementById('rec-pill');
+    const dlVideoLink = document.getElementById('download-video-link');
+
+    let mediaRecorder;
+    let recordedChunks = [];
+    let recordingCanvas, recordingCtx, recordingStream;
+    let rafId = null;
+
+    function pickMime() {
+      const mp4 = 'video/mp4;codecs=h264';
+      const webm9 = 'video/webm;codecs=vp9';
+      if (window.MediaRecorder) {
+        if (MediaRecorder.isTypeSupported(mp4)) return mp4;
+        if (MediaRecorder.isTypeSupported(webm9)) return webm9;
+        return 'video/webm';
+      }
+      return null;
+    }
+
+    function stopDrawingLoop(){
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    startRecBtn && (startRecBtn.onclick = () => {
+      if (!stream) { alert('Inicie a câmera primeiro.'); return; }
+      const mime = pickMime();
+      if (!mime) { alert('Este navegador não suporta gravação de vídeo.'); return; }
+
+      // Reset UI/link
+      if (dlVideoLink) {
+        dlVideoLink.style.display = 'none';
+        dlVideoLink.removeAttribute('href');
+        dlVideoLink.removeAttribute('download');
+      }
+
+      // Descobre dimensões do vídeo
+      const track = stream.getVideoTracks()[0];
+      const settings = track.getSettings ? track.getSettings() : {};
+      const width = settings.width || video.videoWidth || 1080;
+      const height = settings.height || video.videoHeight || 1920;
+
+      // Canvas que junta vídeo + overlay
+      recordingCanvas = document.createElement('canvas');
+      recordingCanvas.width = width;
+      recordingCanvas.height = height;
+      recordingCtx = recordingCanvas.getContext('2d');
+
+      // Stream do canvas
+      recordingStream = recordingCanvas.captureStream(30);
+
+      // Recorder
+      mediaRecorder = new MediaRecorder(recordingStream, { mimeType: mime });
+      recordedChunks = [];
+      mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        stopDrawingLoop();
+        if (!recordedChunks.length) return;
+        const blob = new Blob(recordedChunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        if (dlVideoLink) {
+          dlVideoLink.href = url;
+          dlVideoLink.download = 'video-moldura.' + (mime.includes('mp4') ? 'mp4' : 'webm');
+          dlVideoLink.style.display = 'inline-flex';
+        }
+        if (recPill) recPill.style.display = 'none';
+        startRecBtn.style.display = 'inline-block';
+        stopRecBtn.style.display = 'none';
+      };
+
+      mediaRecorder.start();
+
+      // UI
+      if (recPill) recPill.style.display = 'inline-block';
+      startRecBtn.style.display = 'none';
+      stopRecBtn.style.display = 'inline-block';
+
+      // Desenho por frame
+      const draw = () => {
+        // limpa
+        recordingCtx.setTransform(1,0,0,1,0,0);
+        recordingCtx.clearRect(0,0,width,height);
+
+        // espelha se frontal
+        if (usingFrontCamera) {
+          recordingCtx.translate(width, 0);
+          recordingCtx.scale(-1, 1);
+        }
+        // vídeo
+        recordingCtx.drawImage(video, 0, 0, width, height);
+
+        // remove espelho pra moldura
+        if (usingFrontCamera) {
+          recordingCtx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+        // moldura
+        recordingCtx.drawImage(overlay, 0, 0, width, height);
+
+        rafId = requestAnimationFrame(draw);
+      };
+      draw();
+    });
+
+    stopRecBtn && (stopRecBtn.onclick = () => {
+      stopDrawingLoop();
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+    });
+
+  
+    // ==== Cronômetro de gravação (00:00) ====
+    const recTimeEl = document.getElementById('rec-time');
+    let __recTimerInterval = null;
+    let __recStartTs = 0;
+
+    function __fmt(tSec){
+      const m = String(Math.floor(tSec/60)).padStart(2,'0');
+      const s = String(Math.floor(tSec%60)).padStart(2,'0');
+      return `${m}:${s}`;
+    }
+    function __startTimer(){
+      if (!recTimeEl) return;
+      __recStartTs = Date.now();
+      recTimeEl.textContent = "00:00";
+      recTimeEl.style.display = 'inline-block';
+      if (__recTimerInterval) clearInterval(__recTimerInterval);
+      __recTimerInterval = setInterval(() => {
+        const elapsed = (Date.now() - __recStartTs) / 1000;
+        recTimeEl.textContent = __fmt(elapsed);
+      }, 250);
+    }
+    function __stopTimer(){
+      if (__recTimerInterval) clearInterval(__recTimerInterval);
+      __recTimerInterval = null;
+      if (recTimeEl) recTimeEl.style.display = 'none';
+    }
+
+    // Encapsula os handlers existentes para acionar o timer
+    if (typeof startRecBtn !== 'undefined' && startRecBtn) {
+      const __origStart = startRecBtn.onclick;
+      startRecBtn.onclick = () => {
+        __origStart && __origStart();
+        __startTimer();
+      };
+    }
+    if (typeof stopRecBtn !== 'undefined' && stopRecBtn) {
+      const __origStop = stopRecBtn.onclick;
+      stopRecBtn.onclick = () => {
+        __origStop && __origStop();
+        __stopTimer();
+      };
+    }
+
+  </script>
+</body>
+</html>
